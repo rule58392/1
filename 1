@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suku Kata KVK</title>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #f0f4f8;
+            color: #2c3e50;
+        }
+        .container-app {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .header h1 {
+            font-size: 3rem;
+            font-weight: 700;
+            color: #d35400;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            border: 3px solid #f9a825;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(0, 0, 0, 0.15);
+        }
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 9999px;
+            font-weight: 700;
+            color: #ffffff;
+            transition: background-color 0.2s;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn-blue {
+            background-color: #3498db;
+        }
+        .btn-green {
+            background-color: #2ecc71;
+        }
+        .btn-red {
+            background-color: #e74c3c;
+        }
+        .btn-blue:hover {
+            background-color: #2980b9;
+        }
+        .btn-green:hover {
+            background-color: #27ae60;
+        }
+        .btn-red:hover {
+            background-color: #c0392b;
+        }
+        .admin-table th, .admin-table td {
+            padding: 0.75rem;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container-app">
+    <div id="auth-view" class="flex flex-col items-center justify-center min-h-screen">
+        <div class="card p-8 w-full max-w-sm text-center">
+            <h2 class="text-2xl font-bold mb-4">Log Masuk / Daftar</h2>
+            <p class="mb-4 text-sm text-gray-600">Nama Pengguna: admin, Kata Laluan: admin</p>
+            <input id="name-input" type="text" placeholder="Nama" class="w-full p-3 rounded-lg border-2 border-gray-300 mb-4 focus:outline-none focus:border-blue-500">
+            <input id="password-input" type="password" placeholder="Kata Laluan" class="w-full p-3 rounded-lg border-2 border-gray-300 mb-6 focus:outline-none focus:border-blue-500">
+            <button id="login-btn" class="btn w-full btn-blue mb-2">Log Masuk</button>
+            <button id="register-btn" class="btn w-full btn-green">Daftar</button>
+        </div>
+    </div>
+
+    <div id="student-view" class="hidden">
+        <div class="header">
+            <h1>Papan Pemuka Suku Kata KVK</h1>
+            <p class="text-lg mt-2">Selamat datang, <span id="student-name" class="font-bold"></span>!</p>
+            <div class="text-sm mt-1 text-gray-500">ID Pengguna: <span id="user-id"></span></div>
+        </div>
+        <div class="flex justify-end mb-4">
+            <button id="logout-btn" class="btn btn-red">Log Keluar</button>
+        </div>
+        <div id="topics-grid" class="grid-container grid lg:grid-cols-2 gap-8">
+            <!-- Topik akan dijana di sini -->
+        </div>
+        
+        <p class="text-center text-sm text-gray-500 mt-8">Permainan Interaktif ini dibina oleh Cikgu Kamarul</p>
+    </div>
+
+    <div id="admin-view" class="hidden">
+        <div class="header">
+            <h1>Papan Pemuka Pentadbir</h1>
+            <p class="text-lg mt-2">Selamat datang, Admin!</p>
+        </div>
+
+        <div id="users-list" class="bg-white p-6 rounded-xl shadow-md overflow-x-auto">
+            <table class="admin-table w-full text-left table-auto">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="rounded-tl-lg">Nama</th>
+                        <th>Kata Laluan</th>
+                        <th>ID Pengguna</th>
+                        <th class="rounded-tr-lg">Kemajuan</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-table-body">
+                    <!-- Senarai pengguna akan dipaparkan di sini -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, onSnapshot, getDoc, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+
+    // Tetapkan tahap log untuk debug
+    setLogLevel('debug');
+
+    // Data konfigurasi Firebase yang disediakan oleh persekitaran
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    // Inisialisasi Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Dapatkan elemen-elemen UI
+    const authView = document.getElementById('auth-view');
+    const studentView = document.getElementById('student-view');
+    const adminView = document.getElementById('admin-view');
+    const nameInput = document.getElementById('name-input');
+    const passwordInput = document.getElementById('password-input');
+    const loginBtn = document.getElementById('login-btn');
+    const registerBtn = document.getElementById('register-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const studentNameEl = document.getElementById('student-name');
+    const userIdEl = document.getElementById('user-id');
+    const topicsGrid = document.getElementById('topics-grid');
+    const adminTableBody = document.getElementById('admin-table-body');
+
+    // Data topik
+    const topicsData = [
+        { title: 'Perkataan ..AN', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/a527fe959211' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/f327750a81e6' }] },
+        { title: 'Perkataan ..AK', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/7d8fc6ea34ab' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/85e9b11b6575' }] },
+        { title: 'Perkataan ..AH', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/2f93b8ffbb5b' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/8b2943c8afe5' }] },
+        { title: 'Perkataan ..AR', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/9eccab895a18' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/936a65878fcf' }] },
+        { title: 'Perkataan ..A..', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/1232d62ab815' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/2c04a0cafb59' }] },
+        { title: 'Perkataan ..IK', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/21012df99c0f' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/d16b9084f2b5' }] },
+        { title: 'Perkataan ..IH', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/d76b22f1a8fd' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/6e48e9d85170' }] },
+        { title: 'Perkataan ..IN', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/e6c3c54e68e9' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/4b76ce5bee29' }] },
+        { title: 'Perkataan ..I..', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/eda9321d95c5' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/ecb74b75302f' }] },
+        { title: 'Perkataan ..UT', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/69db92a77b77' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/4b548b6a55a7' }] },
+        { title: 'Perkataan ..U..', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/6e77b310d134' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/27d5e65c1905' }] },
+        { title: 'Perkataan ..EN & ..EM', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/94c51d7326a9' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/c069f70a61c7' }] },
+        { title: 'Perkataan ..E..', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/0364194abf03' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/902b61ce04f0' }] },
+        { title: 'Perkataan ..O..', links: [{ type: 'Ejaan dan sebutan', url: 'https://g.co/gemini/share/8078538e019a' }, { type: 'Permainan Interaktif', url: 'https://g.co/gemini/share/c9509dc087c6' }] }
+    ];
+    
+    // Status pengguna
+    let currentUserId = null;
+    let currentUserType = null;
+    let usersData = {};
+    let clicksData = {};
+
+    // Inisialisasi koleksi
+    const usersCol = collection(db, `artifacts/${appId}/public/data/users`);
+    const clicksCol = collection(db, `artifacts/${appId}/public/data/clicks`);
+    
+    // Fungsi untuk memaparkan pandangan (view) yang betul
+    const showView = (view) => {
+        authView.classList.add('hidden');
+        studentView.classList.add('hidden');
+        adminView.classList.add('hidden');
+        if (view === 'student') {
+            studentView.classList.remove('hidden');
+        } else if (view === 'admin') {
+            adminView.classList.remove('hidden');
+        } else {
+            authView.classList.remove('hidden');
+        }
+    };
+    
+    // Fungsi untuk mengemaskini paparan pentadbir
+    const updateAdminView = () => {
+        adminTableBody.innerHTML = '';
+        const userIds = Object.keys(usersData);
+
+        // Sort users alphabetically by name
+        userIds.sort((a, b) => usersData[a].name.localeCompare(usersData[b].name));
+    
+        userIds.forEach(userId => {
+            const user = usersData[userId];
+            if (user.is_admin) return; // Jangan paparkan akaun admin
+
+            const row = document.createElement('tr');
+            row.className = 'border-b border-gray-200';
+    
+            // Kumpulkan klik pengguna ini
+            const userClicks = Object.values(clicksData).filter(click => click.userId === userId);
+            const progress = {};
+            userClicks.forEach(click => {
+                if (!progress[click.topicTitle]) {
+                    progress[click.topicTitle] = {};
+                }
+                progress[click.topicTitle][click.subType] = true;
+            });
+    
+            // Paparkan data pengguna
+            row.innerHTML = `
+                <td>${user.name}</td>
+                <td>${user.password}</td>
+                <td><code class="text-xs break-all">${userId}</code></td>
+                <td>
+                    ${Object.keys(progress).map(topicTitle => `
+                        <div class="mb-2">
+                            <strong>${topicTitle}</strong>
+                            <ul class="list-disc list-inside ml-4 text-sm">
+                                ${progress[topicTitle]['Ejaan dan sebutan'] ? '<li>Ejaan dan sebutan <span class="text-green-500">&#10003;</span></li>' : ''}
+                                ${progress[topicTitle]['Permainan Interaktif'] ? '<li>Permainan Interaktif <span class="text-green-500">&#10003;</span></li>' : ''}
+                            </ul>
+                        </div>
+                    `).join('')}
+                </td>
+            `;
+            adminTableBody.appendChild(row);
+        });
+    };
+    
+    // Fungsi untuk merekodkan klik ke Firestore
+    window.recordClick = async (topicTitle, subType) => {
+        if (!currentUserId || currentUserType === 'admin') return;
+    
+        try {
+            await setDoc(doc(clicksCol), {
+                userId: currentUserId,
+                topicTitle,
+                subType,
+                timestamp: Date.now()
+            });
+            console.log("Klik direkodkan!");
+        } catch (e) {
+            console.error("Ralat merekod klik: ", e);
+        }
+    };
+    
+    // Fungsi untuk memuatkan paparan pelajar
+    const loadStudentDashboard = () => {
+        studentNameEl.textContent = usersData[currentUserId]?.name || 'Murid';
+        userIdEl.textContent = currentUserId;
+        topicsGrid.innerHTML = '';
+    
+        topicsData.forEach(topic => {
+            const topicCard = document.createElement('div');
+            topicCard.className = 'card';
+            topicCard.innerHTML = `
+                <h3 class="text-xl font-bold mb-4">${topic.title}</h3>
+                <div class="space-y-4">
+                    <a href="${topic.links[0].url}" target="_blank" onclick="window.recordClick('${topic.title}', '${topic.links[0].type}')" class="btn btn-blue block text-center">${topic.links[0].type}</a>
+                    <a href="${topic.links[1].url}" target="_blank" onclick="window.recordClick('${topic.title}', '${topic.links[1].type}')" class="btn btn-green block text-center">${topic.links[1].type}</a>
+                </div>
+            `;
+            topicsGrid.appendChild(topicCard);
+        });
+        showView('student');
+    };
+    
+    // Mendengar perubahan pada koleksi pengguna dan klik
+    const setupFirestoreListeners = () => {
+        onSnapshot(usersCol, (snapshot) => {
+            snapshot.docChanges().forEach(change => {
+                const docData = change.doc.data();
+                if (change.type === "added" || change.type === "modified") {
+                    usersData[change.doc.id] = { ...docData, id: change.doc.id };
+                } else if (change.type === "removed") {
+                    delete usersData[change.doc.id];
+                }
+            });
+            if (currentUserType === 'admin') {
+                updateAdminView();
+            }
+        });
+    
+        onSnapshot(clicksCol, (snapshot) => {
+            snapshot.docChanges().forEach(change => {
+                const docData = change.doc.data();
+                if (change.type === "added" || change.type === "modified") {
+                    clicksData[change.doc.id] = { ...docData, id: change.doc.id };
+                } else if (change.type === "removed") {
+                    delete clicksData[change.doc.id];
+                }
+            });
+            if (currentUserType === 'admin') {
+                updateAdminView();
+            }
+        });
+    };
+    
+    // Menguruskan pendaftaran pengguna
+    registerBtn.addEventListener('click', async () => {
+        const name = nameInput.value.trim();
+        const password = passwordInput.value.trim();
+        if (!name || !password) {
+            // Menggunakan pop-up custom daripada alert
+            alert('Sila isi nama dan kata laluan.');
+            return;
+        }
+    
+        try {
+            const userCredential = await signInAnonymously(auth);
+            const user = userCredential.user;
+    
+            await setDoc(doc(usersCol, user.uid), {
+                name,
+                password,
+                is_admin: false
+            });
+            
+            console.log("Pengguna baru didaftarkan:", user.uid);
+            alert('Pendaftaran berjaya! Anda telah log masuk.');
+        } catch (e) {
+            console.error("Ralat pendaftaran: ", e);
+            alert("Ralat pendaftaran. Sila cuba lagi.");
+        }
+    });
+    
+    // Menguruskan log masuk pengguna
+    loginBtn.addEventListener('click', async () => {
+        const name = nameInput.value.trim();
+        const password = passwordInput.value.trim();
+
+        if (name === 'admin' && password === 'admin') {
+            currentUserType = 'admin';
+            currentUserId = 'admin';
+            showView('admin');
+            setupFirestoreListeners();
+        } else {
+             // Untuk pelajar, pendaftar masuk secara tanpa nama dan biarkan onAuthStateChanged mengendalikan paparan
+            try {
+                await signInAnonymously(auth);
+            } catch (e) {
+                console.error("Ralat log masuk: ", e);
+                alert("Ralat log masuk. Sila cuba lagi.");
+            }
+        }
+    });
+    
+    // Menguruskan log keluar
+    logoutBtn.addEventListener('click', async () => {
+        try {
+            await auth.signOut();
+            currentUserId = null;
+            currentUserType = null;
+            showView('auth');
+            console.log('Pengguna log keluar.');
+        } catch (e) {
+            console.error('Ralat log keluar:', e);
+            alert('Ralat log keluar. Sila cuba lagi.');
+        }
+    });
+
+    // Gunakan onAuthStateChanged untuk menguruskan status pengguna secara automatik
+    onAuthStateChanged(auth, async (user) => {
+        if (user) {
+            console.log('Pengguna disahkan:', user.uid);
+            currentUserId = user.uid;
+            
+            // Dapatkan data pengguna dari Firestore untuk menentukan jenis pengguna
+            try {
+                const userDoc = await getDoc(doc(usersCol, user.uid));
+                if (userDoc.exists()) {
+                    const userData = userDoc.data();
+                    if (userData.is_admin) {
+                        currentUserType = 'admin';
+                        showView('admin');
+                        setupFirestoreListeners();
+                    } else {
+                        currentUserType = 'student';
+                        loadStudentDashboard();
+                        setupFirestoreListeners();
+                    }
+                } else {
+                    // Pengguna yang disahkan tanpa dokumen pengguna, log keluar
+                    console.log('Dokumen pengguna tidak ditemui, log keluar.');
+                    await auth.signOut();
+                    showView('auth');
+                }
+            } catch (e) {
+                console.error("Ralat memuatkan data pengguna:", e);
+                await auth.signOut();
+                showView('auth');
+            }
+        } else {
+            console.log('Pengguna tidak disahkan.');
+            currentUserId = null;
+            currentUserType = null;
+            showView('auth');
+        }
+    });
+
+</script>
+</body>
+</html>
